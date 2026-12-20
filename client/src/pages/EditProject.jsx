@@ -1,5 +1,5 @@
 import { useState, useContext, useEffect } from "react";
-import { useNavigate, useParams, Link, useLocation } from "react-router-dom";
+import { Navigate, useNavigate, useParams, Link, useLocation } from "react-router-dom";
 import api from "../api/api.js";
 import { AuthContext } from "../context/AuthContext";
 import EditProjectForm from "../components/project/EditProjectForm";
@@ -12,39 +12,60 @@ function EditProject() {
 
     const [project, setProject] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [fetchError, setFetchError] = useState(false);
+    const [fetchError, setFetchError] = useState("");
+    const [accessDenied, setAccessDenied] = useState(false);
+    const [loadedProjectKey, setLoadedProjectKey] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState("");
+    const projectRequestKey = `${id}:${user?._id || ""}`;
 
-    // Guard: only business owners can access this page
     useEffect(() => {
-        if (!isAuthenticated) {
-            navigate("/login", { state: { from: `/${id}/edit-project` } });
-        } else if (user?.role !== "business") {
-            navigate("/");
-        }
-    }, [isAuthenticated, user, navigate, id]);
+        let cancelled = false;
 
-    // Fetch the existing project to pre-fill the form
-    useEffect(() => {
         const fetchProject = async () => {
             try {
                 setLoading(true);
-                setFetchError(false);
-                const res = await api.get(`/projects/${id}`);
-                setProject(res.data.data);
+                setFetchError("");
+                setAccessDenied(false);
+                setProject(null);
+
+                const res = await api.get(`/projects/${id}/edit`);
+                const fetchedProject = res.data.data;
+                const projectOwnerId = fetchedProject.businessOwnerId?._id
+                    ?? fetchedProject.businessOwnerId;
+
+                if (String(projectOwnerId) !== String(user?._id)) {
+                    if (!cancelled) setAccessDenied(true);
+                    return;
+                }
+
+                if (!cancelled) setProject(fetchedProject);
             } catch (err) {
-                console.log(err);
-                setFetchError(true);
+                if (cancelled) return;
+
+                if (err.response?.status === 403) {
+                    setAccessDenied(true);
+                } else if (err.response?.status === 404) {
+                    setFetchError("Project not found.");
+                } else {
+                    setFetchError("Failed to load project.");
+                }
             } finally {
-                setLoading(false);
+                if (!cancelled) {
+                    setLoadedProjectKey(projectRequestKey);
+                    setLoading(false);
+                }
             }
         };
 
         if (isAuthenticated && user?.role === "business") {
             fetchProject();
         }
-    }, [id, isAuthenticated, user]);
+
+        return () => {
+            cancelled = true;
+        };
+    }, [id, isAuthenticated, projectRequestKey, user?._id, user?.role]);
 
     const handleSubmit = async (formValues) => {
         setErrorMsg("");
@@ -82,7 +103,11 @@ function EditProject() {
         }
     };
 
-    if (loading) {
+    if (accessDenied) {
+        return <Navigate to="/my-projects" replace />;
+    }
+
+    if (loading || loadedProjectKey !== projectRequestKey) {
         return (
             <div className="min-h-screen bg-[#FAF8F3] flex items-center justify-center">
                 <p className="font-['IBM_Plex_Mono'] text-sm text-[#6B6459]">
@@ -92,11 +117,11 @@ function EditProject() {
         );
     }
 
-    if (fetchError) {
+    if (fetchError || !project) {
         return (
             <div className="min-h-screen bg-[#FAF8F3] flex items-center justify-center">
                 <p className="font-['IBM_Plex_Mono'] text-sm text-[#B3452F]">
-                    Failed to load project.
+                    {fetchError || "Unable to load project."}
                 </p>
             </div>
         );

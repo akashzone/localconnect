@@ -5,6 +5,7 @@ const {
   createProject,
   getAllProjects,
   getProjectById,
+  getProjectForEdit,
   updateProject,
   deleteProject,
   getMyProjects,
@@ -31,6 +32,12 @@ router.delete(
   deleteProject,
 );
 router.get("/my", authMiddleware, roleMiddleware("business"), getMyProjects);
+router.get(
+  "/:id/edit",
+  authMiddleware,
+  roleMiddleware("business"),
+  getProjectForEdit,
+);
 
 //Can be accesed by both of them even without login
 router.get(

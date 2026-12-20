@@ -121,6 +121,43 @@ const getProjectById = async (req, res) => {
   }
 };
 
+const getProjectForEdit = async (req, res) => {
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid Project ID.",
+    });
+  }
+
+  try {
+    const project = await Project.findById(id);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        message: "Project not found.",
+      });
+    }
+
+    if (project.businessOwnerId.toString() !== req.user.id.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to edit this project.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Project fetched successfully",
+      data: project,
+    });
+  } catch (error) {
+    return res
+      .status(500)
+      .json({ message: "Server error", error: error.message });
+  }
+};
+
 const updateProject = async (req, res) => {
   const { id } = req.params;
   if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -264,6 +301,7 @@ module.exports = {
   createProject,
   getAllProjects,
   getProjectById,
+  getProjectForEdit,
   updateProject,
   deleteProject,
   getMyProjects,
